@@ -1,5 +1,6 @@
 import { checkTopology } from "./helpers/graph";
-import { test } from "bun:test";
+import {orderHistory} from "../src/repository/historyOrder";
+import { expect, test } from "bun:test";
 import type { CommitGraph } from "../src/client/graph";
 import type { CommitSummary } from "../src/repository/types";
 
@@ -62,5 +63,44 @@ test("small seeded DAGs preserve every merge relationship across pages and order
       remaining.splice(remaining.indexOf(next), 1);
     }
     checkTopology(reordered);
+  }
+});
+
+test("overlapping VyOS merges preserve every parent and the first-parent spine as pages load", () => {
+  // vyos/vyos-build at 3ba8b0ca, in Git topo order. Several PRs share
+  // cedaea6e as their base, while others extend beyond this sample.
+  const node = (id: string, committerTimestamp: number, ...parents: string[]) => ({
+    ...commit(id, parents), committerTimestamp,
+  });
+  const source = [
+    node("3ba8b0ca", 1798016980, "a8e2a83f", "f09cac31"),
+    node("f09cac31", 1797795778, "cedaea6e"),
+    node("a8e2a83f", 1797939208, "d2a17bbe", "cdf370ae"),
+    node("cdf370ae", 1797938847, "d2a17bbe"),
+    node("d2a17bbe", 1797938261, "15357122", "4ab05058"),
+    node("4ab05058", 1797782265, "2c42426c"),
+    node("15357122", 1797931793, "92fd6f15", "7af724f1"),
+    node("7af724f1", 1797885286, "cedaea6e"),
+    node("92fd6f15", 1797843011, "f26d5c7b", "8762d6dc"),
+    node("8762d6dc", 1797833250, "cedaea6e"),
+    node("f26d5c7b", 1797796595, "a84153aa", "52dcf337"),
+    node("52dcf337", 1797257926, "$(git -C /tmp/gitudium-vyos-* log -1 --format=%p 52dcf337)"),
+    node("a84153aa", 1797796147, "cedaea6e", "1828e14a"),
+    node("1828e14a", 1797665240, "bf73ac88"),
+    node("cedaea6e", 1797785954, "2c42426c", "0ac0f51b"),
+    node("0ac0f51b", 1797785316, "2c42426c"),
+    node("2c42426c", 1797701216, "bf73ac88", "eb2fa908"),
+  ];
+  const head = source[0]!.id;
+  const byId = new Map(source.map(node => [node.id, node]));
+  for (const mode of ["structural", "recent"] as const) {
+    const commits = orderHistory({ source, head }, mode).map(id => byId.get(id)!);
+    let previous: CommitGraph | undefined;
+    for (let length = 1; length <= commits.length; length++) {
+      previous = checkTopology(commits.slice(0, length), previous, head);
+      for (const row of previous.rows) {
+        if (byId.get(row.id)!.parents.length === 2) expect(row.lane).toBe(0);
+      }
+    }
   }
 });
