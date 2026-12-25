@@ -35,9 +35,8 @@ export const appRouter = t.router({
   localChanges: repositoryProcedure.query(({ ctx, signal }) => read(() => ctx.reader.localChanges(signal))),
   localDiff: repositoryProcedure.input(z.object({
     scope: localScope, path,
-    algorithm: z.enum(["myers", "histogram", "patience", "minimal"]).default("myers"),
     whitespace: z.enum(["none", "trailing", "all", "all-and-blank-lines"]).default("none"),
-  })).query(({ ctx, input, signal }) => read(() => ctx.reader.localDiff(input.scope, input.path, signal, input.whitespace, input.algorithm))),
+  })).query(({ ctx, input, signal }) => read(() => ctx.reader.localDiff(input.scope, input.path, signal, input.whitespace))),
   localSources: repositoryProcedure.input(z.object({ scope: localScope, path })).query(({ ctx, input, signal }) => read(() => ctx.reader.localSources(input.scope, input.path, signal))),
   metadata: repositoryProcedure.query(({ ctx, signal }) => read(() => ctx.reader.metadata(signal))),
   references: repositoryProcedure.query(({ ctx, signal }) => read(() => ctx.reader.references(signal))),
@@ -52,9 +51,8 @@ export const appRouter = t.router({
   diff: repositoryProcedure.input(z.object({
     revision,
     path: path.optional(),
-    algorithm: z.enum(["myers", "histogram", "patience", "minimal"]).default("myers"),
     whitespace: z.enum(["none", "trailing", "all", "all-and-blank-lines"]).default("none"),
-  })).query(({ ctx, input, signal }) => read(() => ctx.reader.diff(input.revision, input.path, signal, input.whitespace, input.algorithm))),
+  })).query(({ ctx, input, signal }) => read(() => ctx.reader.diff(input.revision, input.path, signal, input.whitespace))),
   sources: repositoryProcedure.input(z.object({ revision, path })).query(({ ctx, input, signal }) => read(() => ctx.reader.sources(input.revision, input.path, signal))),
   health: t.procedure
     .input(z.object({ name: z.string().trim().min(1).max(80) }))

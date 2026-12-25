@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   worker: { format: "es" },
-  optimizeDeps: { include: ["web-tree-sitter"] },
+  optimizeDeps: { include: ["@vscode/diff", "shiki/core", "shiki/engine/oniguruma", "shiki/langs", "shiki/themes/github-dark.mjs", "shiki/wasm"] },
   server: {
     host: "127.0.0.1",
     port: 5173,

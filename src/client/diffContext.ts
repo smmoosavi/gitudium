@@ -1,4 +1,4 @@
-import type { DiffLine, DiffModel, DiffRow, UnifiedDiffLine } from "./diffModel";
+import { modelFromRows, type DiffLine, type DiffModel, type DiffRow, type UnifiedDiffLine } from "./diffModel";
 
 export type ContextSources = { before: { text: string } | null; after: { text: string } | null };
 export type ContextGap = { id: string; count: number };
@@ -120,32 +120,7 @@ export function expandDiffContext(base: DiffModel, sources: ContextSources, expa
   } catch {
     return base;
   }
-  const unified: UnifiedDiffLine[] = [];
-  const appendLine = (line: DiffLine, prefix: string, newNumber = line.number) => {
-    unified.push({ text: line.text, prefix, oldNumber: prefix !== "+" ? line.number : undefined, newNumber: prefix !== "-" ? newNumber : undefined, kind: line.kind === "context" ? undefined : line.kind, segments: line.segments });
-    if (line.noNewline) unified.push({ text: "\\ No newline at end of file", noNewline: true });
-  };
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!;
-    if ("header" in row) unified.push({ text: row.header, kind: "hunk", metadata: row.metadata });
-    else if ("gap" in row) unified.push({ text: "", gap: row.gap });
-    else if (row.left?.kind === "context" || row.right?.kind === "context") {
-      const line = row.right ?? row.left!;
-      unified.push({ text: line.text, prefix: " ", oldNumber: row.left?.number, newNumber: row.right?.number, segments: line.segments });
-      if (line.noNewline) unified.push({ text: "\\ No newline at end of file", noNewline: true });
-    }
-    else {
-      const block: typeof row[] = [row];
-      while (i + 1 < rows.length) {
-        const next = rows[i + 1]!;
-        if ("header" in next || "gap" in next || next.left?.kind === "context" || next.right?.kind === "context") break;
-        block.push(next); i++;
-      }
-      for (const changed of block) if (changed.left) appendLine(changed.left, "-");
-      for (const changed of block) if (changed.right) appendLine(changed.right, "+");
-    }
-  }
-  return { unified, split: rows };
+  return modelFromRows(rows);
 }
 
 export function canShowFullFile(sources: ContextSources) {

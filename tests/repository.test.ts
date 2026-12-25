@@ -5,7 +5,7 @@ import { GitRepositoryReader } from "../src/repository/git";
 import { HISTORY_CHUNK_SIZE } from "../src/repository/limits";
 import { buildDiffModel } from "../src/client/diffModel";
 import { expandDiffContext } from "../src/client/diffContext";
-import type { GitDiffAlgorithm, WhitespaceMode } from "../src/repository/types";
+import type { WhitespaceMode } from "../src/repository/types";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -46,20 +46,16 @@ async function commit(path: string, name: string, content: string | Uint8Array, 
   return git(path, "rev-parse", "HEAD");
 }
 
-test("Git algorithms match Git output and reject unknown values", async () => {
+test("fallback patch consistently uses Myers even with custom Git configuration", async () => {
   const directory = await fixture();
   await commit(directory, "sample.txt", "alpha\nbeta\nalpha\ngamma\n", "Before");
   await commit(directory, "sample.txt", "gamma\nalpha\nbeta\nalpha\n", "After");
   const reader = await GitRepositoryReader.discover(directory);
-  const algorithms: GitDiffAlgorithm[] = ["myers", "histogram", "patience", "minimal"];
-  for (const algorithm of algorithms) {
-    const actual = await reader.diff("HEAD", "sample.txt", undefined, "none", algorithm);
-    const expected = await git(directory, "diff", "--full-index", "--no-renames", `--diff-algorithm=${algorithm}`, "HEAD^", "HEAD", "--", "sample.txt");
-    expect(actual.state).toBe("text");
-    if (actual.state === "text") expect(actual.patch.trim()).toBe(expected);
-  }
-  expect(await reader.diff("HEAD")).toEqual(await reader.diff("HEAD", undefined, undefined, "none", "myers"));
-  await expect(reader.diff("HEAD", undefined, undefined, "none", "unknown" as GitDiffAlgorithm)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  await git(directory, "config", "diff.algorithm", "patience");
+  const actual = await reader.diff("HEAD", "sample.txt");
+  const expected = await git(directory, "diff", "--full-index", "--no-renames", "--diff-algorithm=myers", "HEAD^", "HEAD", "--", "sample.txt");
+  expect(actual.state).toBe("text");
+  if (actual.state === "text") expect(actual.patch.trim()).toBe(expected);
 });
 
 test("renamed and copied files compare their original contents in patches and full-file context", async () => {
@@ -76,21 +72,19 @@ test("renamed and copied files compare their original contents in patches and fu
     { path: renamed, previousPath: original, status: "renamed", additions: 1, deletions: 1 },
   ]);
   const verify = async (path: string) => {
-    for (const algorithm of ["myers", "histogram", "patience", "minimal"] as const) {
-      const result = await reader.diff("HEAD", path, undefined, "none", algorithm);
-      expect(result.state).toBe("text");
-      if (result.state !== "text") return;
-      expect(result.patch).toContain("-line 10\n+line 10 changed\n");
-      expect(result.patch).not.toContain("+line 1\n");
-      const sources = await reader.sources("HEAD", path);
-      expect(sources.state).toBe("text");
-      if (sources.state !== "text") return;
-      const model = expandDiffContext(buildDiffModel(result.patch), sources, {}, true);
-      const rows = model.split.filter(row => !("header" in row) && !("gap" in row));
-      expect(rows).toHaveLength(20);
-      expect(rows[0]).toMatchObject({ left: { text: "line 1", number: 1 }, right: { text: "line 1", number: 1 } });
-      expect(rows[9]).toMatchObject({ left: { text: "line 10", kind: "deletion" }, right: { text: "line 10 changed", kind: "addition" } });
-    }
+    const result = await reader.diff("HEAD", path);
+    expect(result.state).toBe("text");
+    if (result.state !== "text") return;
+    expect(result.patch).toContain("-line 10\n+line 10 changed\n");
+    expect(result.patch).not.toContain("+line 1\n");
+    const sources = await reader.sources("HEAD", path);
+    expect(sources.state).toBe("text");
+    if (sources.state !== "text") return;
+    const model = expandDiffContext(buildDiffModel(result.patch), sources, {}, true);
+    const rows = model.split.filter(row => !("header" in row) && !("gap" in row));
+    expect(rows).toHaveLength(20);
+    expect(rows[0]).toMatchObject({ left: { text: "line 1", number: 1 }, right: { text: "line 1", number: 1 } });
+    expect(rows[9]).toMatchObject({ left: { text: "line 10", kind: "deletion" }, right: { text: "line 10 changed", kind: "addition" } });
   };
   await verify(renamed);
   await commit(directory, "copy.tsx", before, "Copy and edit");

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, readlink, realpath } from "node:fs/promises";
 import { dirname, join, relative, isAbsolute } from "node:path";
-import { RepositoryError, type ChangedFile, type DiffResult, type GitDiffAlgorithm, type LocalChangedFile, type LocalChanges, type LocalScope, type SourceFile, type SourceResult, type WhitespaceMode } from "./types";
+import { RepositoryError, type ChangedFile, type DiffResult, type LocalChangedFile, type LocalChanges, type LocalScope, type SourceFile, type SourceResult, type WhitespaceMode } from "./types";
 import { isLiteralPath } from "./validation";
 import { parseChangedFiles } from "./parsers";
 
@@ -142,8 +142,8 @@ export class LocalChangesReader {
     }
   }
 
-  async diff(scope: LocalScope, path: string, signal?: AbortSignal, whitespace: WhitespaceMode = "none", algorithm: GitDiffAlgorithm = "myers"): Promise<DiffResult> {
-    if (!["myers", "histogram", "patience", "minimal"].includes(algorithm) || !["none", "trailing", "all", "all-and-blank-lines"].includes(whitespace)) {
+  async diff(scope: LocalScope, path: string, signal?: AbortSignal, whitespace: WhitespaceMode = "none"): Promise<DiffResult> {
+    if (!["none", "trailing", "all", "all-and-blank-lines"].includes(whitespace)) {
       throw new RepositoryError("INVALID_INPUT", "Unknown diff option.");
     }
     const file = await this.file(scope, path, signal);
@@ -162,7 +162,7 @@ export class LocalChangesReader {
     const base = scope === "unstaged" ? null : await this.base(signal);
     const comparison = scope === "staged" ? ["--cached", base!] : scope === "unstaged" ? [] : [file.untracked && file.staged ? `${base}:${path}` : base!];
     try {
-      const patch = await this.run(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--no-relative", "--full-index", `--diff-algorithm=${algorithm}`, ...flags, ...comparison, "--", path], signal, MAX_LOCAL_FILE);
+      const patch = await this.run(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--no-relative", "--full-index", "--diff-algorithm=myers", ...flags, ...comparison, "--", path], signal, MAX_LOCAL_FILE);
       return /^Binary files .* differ$/m.test(patch) ? { state: "binary" } : { state: "text", patch };
     } catch (error) {
       if (error instanceof RepositoryError && error.code === "OUTPUT_LIMIT") return { state: "oversized", limitBytes: MAX_LOCAL_FILE };

@@ -7,7 +7,7 @@ import { ChangedFiles } from "./ChangedFiles";
 import { FileChangeSummary } from "./FileChangeSummary";
 import { filePaths, type FilesMode } from "./files";
 import { DiffPatch } from "./DiffPatch";
-import { effectiveDiffMode, type WhitespaceMode, type DiffMode } from "./diff";
+import { diffModeChange, effectiveDiffMode, type WhitespaceMode, type DiffMode } from "./diff";
 import { viewerPreferences } from "./preferences";
 import { usePreference } from "./usePreference";
 import { focusNavigationTarget, type FocusedPane } from "./navigation";
@@ -16,10 +16,7 @@ import { formatDate } from "./date";
 import { canShowFullFile, contextPageSize, type ContextExpansion } from "./diffContext";
 import { useSyntaxHighlighting } from "./useSyntaxHighlighting";
 import type { SyntaxService } from "./syntaxService";
-import { diffModeChange, pairedDiffEngine } from "./diffEngine";
 import { sameFileDiffPlaceholder } from "./diffQuery";
-import { useSyntaxMatcher } from "./useSyntaxMatcher";
-import { DiffOptions } from "./DiffOptions";
 import type { LocalChanges, LocalScope } from "../repository/types";
 import { localFiles, localScopes } from "./localChanges";
 import { LocalChangesTabs } from "./LocalChangesTabs";
@@ -34,8 +31,6 @@ export function CommitView({ id, local, diffMode, onDiffModeChange, filesMode, o
   filesMode: FilesMode; onFilesModeChange: (mode: FilesMode) => void;
 }) {
   const [selectedPath, setPath] = useState<string | null>(null);
-  const [diffAlgorithm, setDiffAlgorithm] = usePreference(viewerPreferences.diffAlgorithm);
-  const [gitAlgorithm, setGitAlgorithm] = usePreference(viewerPreferences.gitAlgorithm);
   const [whitespace, setWhitespace] = usePreference(viewerPreferences.whitespace);
   const filtered = whitespace !== "none";
   const commit = useQuery({ queryKey: ["commit", id], enabled: !local, staleTime: Infinity, queryFn: ({ signal }) => api.commit.query({ revision: id }, { signal }), retry: false });
@@ -46,9 +41,9 @@ export function CommitView({ id, local, diffMode, onDiffModeChange, filesMode, o
   const selectedFile = files.find(file => file.path === path);
   const comparisonId = local ? `${id}:${local.scope}:${local.changes.version}` : id;
   const diff = useQuery<Awaited<ReturnType<typeof api.diff.query>> & { whitespace: WhitespaceMode }>({
-    queryKey: [local ? "localDiff" : "diff", comparisonId, path, whitespace, gitAlgorithm], enabled: path !== null && selectedFile !== undefined, staleTime: Infinity, gcTime: local ? 0 : undefined,
+    queryKey: [local ? "localDiff" : "diff", comparisonId, path, whitespace], enabled: path !== null && selectedFile !== undefined, staleTime: Infinity, gcTime: local ? 0 : undefined,
     placeholderData: (previousData, previousQuery) => sameFileDiffPlaceholder(previousData, previousQuery, comparisonId, path),
-    queryFn: async ({ signal }) => ({ ...await (local ? api.localDiff.query({ scope: local.scope, path: path!, whitespace, algorithm: gitAlgorithm }, { signal }) : api.diff.query({ revision: id, path: path!, whitespace, algorithm: gitAlgorithm }, { signal })), whitespace }), retry: false,
+    queryFn: async ({ signal }) => ({ ...await (local ? api.localDiff.query({ scope: local.scope, path: path!, whitespace }, { signal }) : api.diff.query({ revision: id, path: path!, whitespace }, { signal })), whitespace }), retry: false,
   });
   const displayedFiltered = diff.data ? diff.data.whitespace !== "none" : filtered;
   const [stableSourceKey, setStableSourceKey] = useState<string | null>(null);
@@ -66,7 +61,6 @@ export function CommitView({ id, local, diffMode, onDiffModeChange, filesMode, o
   const context = contextView.key === sourceKey ? contextView : { key: sourceKey, expansion: {}, full: false };
   const textSources = sources.data?.state === "text" ? sources.data : undefined;
   const syntax = useSyntaxHighlighting(syntaxService, textSources);
-  const syntaxMatcher = useSyntaxMatcher(diffAlgorithm === "syntax", textSources);
   const fullAllowed = textSources !== undefined && canShowFullFile(textSources);
   const contextUnavailable = sources.isError || (sources.data !== undefined && !textSources);
   const expand = (gap: string, direction: "above" | "below") => {
@@ -136,7 +130,7 @@ export function CommitView({ id, local, diffMode, onDiffModeChange, filesMode, o
     </div>
     </section>
     <section className={`diff-panel${focusedPane === "diff" ? " pane-focused" : ""}`} aria-label="File diff" onPointerDown={() => { if (path !== null) onPaneFocus("diff"); }} onFocusCapture={() => { if (path !== null) onPaneFocus("diff"); }}>
-    <div className="panel-heading diff-heading"><h3>File diff{path !== null && <> · <code>{selectedFile?.previousPath ? `${selectedFile.previousPath} → ${path}` : path}</code></>}{selectedFile && <><span className="diff-file-detail">{selectedFile.status}</span><FileChangeSummary file={selectedFile} /></>}{modeChange && <span className="diff-file-detail">{modeChange}</span>}</h3><div className="diff-controls">{<button type="button" className="full-file-toggle" disabled={path === null || contextUnavailable || (textSources !== undefined && !fullAllowed) || (diff.data !== undefined && diff.data.state !== "text")} title={textSources && !fullAllowed ? "Full-file view exceeds the 20,000 line rendering limit; expand context in smaller sections." : undefined} aria-pressed={context.full} onClick={() => { setStableSourceKey(sourceKey); setContextView({ ...context, full: !context.full }); }}>{context.full ? "Hunks only" : "Full file"}</button>}<button type="button" className="wrap-toggle" aria-label="Wrap diff lines" title="Wrap diff lines" aria-pressed={wrap} onClick={() => onWrapChange(!wrap)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 6h18M3 10h14a4 4 0 0 1 0 8h-4m3-3-3 3 3 3M3 14h5M3 18h5" /></svg></button><ViewToggle label="Diff view" value={diffMode} options={diffOptions} onChange={onDiffModeChange} /><DiffOptions alignment={diffAlgorithm} algorithm={gitAlgorithm} whitespace={whitespace} onAlignmentChange={setDiffAlgorithm} onAlgorithmChange={setGitAlgorithm} onWhitespaceChange={setWhitespace} busy={diff.isFetching || syntaxMatcher.pending} status={syntaxMatcher.pending ? "Computing syntax-aware diff…" : syntaxMatcher.unavailable ? "Using Simple for this file: syntax-aware matching unavailable." : diff.isFetching ? "Updating diff…" : undefined} /></div></div>
+    <div className="panel-heading diff-heading"><h3>File diff{path !== null && <> · <code>{selectedFile?.previousPath ? `${selectedFile.previousPath} → ${path}` : path}</code></>}{selectedFile && <><span className="diff-file-detail">{selectedFile.status}</span><FileChangeSummary file={selectedFile} /></>}{modeChange && <span className="diff-file-detail">{modeChange}</span>}</h3><div className="diff-controls">{<button type="button" className="full-file-toggle" disabled={path === null || contextUnavailable || (textSources !== undefined && !fullAllowed) || (diff.data !== undefined && diff.data.state !== "text")} title={textSources && !fullAllowed ? "Full-file view exceeds the 20,000 line rendering limit; expand context in smaller sections." : undefined} aria-pressed={context.full} onClick={() => { setStableSourceKey(sourceKey); setContextView({ ...context, full: !context.full }); }}>{context.full ? "Hunks only" : "Full file"}</button>}<button type="button" className="wrap-toggle" aria-label="Wrap diff lines" title="Wrap diff lines" aria-pressed={wrap} onClick={() => onWrapChange(!wrap)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 6h18M3 10h14a4 4 0 0 1 0 8h-4m3-3-3 3 3 3M3 14h5M3 18h5" /></svg></button><ViewToggle label="Diff view" value={diffMode} options={diffOptions} onChange={onDiffModeChange} /><button type="button" className="whitespace-toggle" aria-pressed={filtered} onClick={() => setWhitespace(filtered ? "none" : "all")}>Ignore whitespace</button></div></div>
     <div ref={diffRef} className="diff-content" tabIndex={0} role="region" aria-label="Diff content" aria-busy={diff.isFetching}>
     {path === null ? <p>Select a changed file to load its diff.</p>
       : !selectedFile ? <p><code>{path}</code> has no changes in this scope. Select another file or switch tabs.</p>
@@ -151,7 +145,7 @@ export function CommitView({ id, local, diffMode, onDiffModeChange, filesMode, o
         {local && "untracked" in selectedFile && selectedFile.untracked && sources.data?.state === "text" && sources.data.after?.text === "" && <p>Empty untracked file.</p>}
         {local && "conflicted" in selectedFile && selectedFile.conflicted && <p role="status">This file has merge conflicts. The All tab compares the current working file with HEAD; resolve conflicts using your editor.</p>}
         {!diff.data.patch && <p>{displayedFiltered ? "No textual changes under the selected whitespace filter." : local?.scope === "all" ? "No net textual changes from HEAD. Staged and unstaged edits may cancel each other; inspect their tabs separately." : "No textual changes."}</p>}
-        <DiffPatch key={sourceKey} patch={diff.data.patch} engine={diffAlgorithm === "syntax" ? syntaxMatcher.engine : diffAlgorithm === "paired" ? pairedDiffEngine : undefined} contextEnabled={!displayedFiltered} mode={renderedMode} wrap={wrap} syntax={syntax} sources={textSources} expansion={context.expansion} full={context.full && fullAllowed} onExpand={contextUnavailable ? undefined : expand} />
+        <DiffPatch key={sourceKey} patch={diff.data.patch} filtered={displayedFiltered} mode={renderedMode} wrap={wrap} syntax={syntax} sources={textSources} expansion={context.expansion} full={context.full && fullAllowed} onExpand={contextUnavailable ? undefined : expand} />
       </>}
     </div>
     </section>

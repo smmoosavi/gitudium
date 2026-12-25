@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildDiffModel, type DiffEngine } from "../src/client/diffModel";
+import { buildDiffModel } from "../src/client/diffModel";
 import { expandDiffContext } from "../src/client/diffContext";
 import { applyDiffSyntax, syntaxSegments } from "../src/client/diffSyntax";
 import { DiffPatch } from "../src/client/DiffPatch";
@@ -45,18 +45,17 @@ test("whole-line syntax changes use line backgrounds without redundant word mark
   for (const mode of ["unified", "split"] as const) {
     const html = renderToStaticMarkup(createElement(DiffPatch, {
       patch: "@@ -1 +1 @@\n-old\n+new", mode,
-      engine: (() => ({ unified: [{ text: "new", prefix: "+", kind: "addition", segments: [{ text: "new", changed: true }] }], split: [{ right: { text: "new", number: 1, kind: "addition", segments: [{ text: "new", changed: true }] } }] })) as DiffEngine,
     }));
     expect(html).not.toContain('class="word-change"');
     expect(html).toContain("new");
   }
 });
 
-test("both modes safely render inline syntax alongside word marks", () => {
+test("both modes safely render inline syntax on the initial Git patch", () => {
   for (const mode of ["unified", "split"] as const) {
     const html = renderToStaticMarkup(createElement(DiffPatch, { patch, mode, syntax, wrap: true }));
     expect(html).toContain("color:#00ff00");
-    expect(html).toContain('class="word-change"');
+    expect(html).not.toContain('class="word-change"');
     expect(html).toContain('class="syntax-token"');
   }
 });

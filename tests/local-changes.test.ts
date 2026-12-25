@@ -166,9 +166,7 @@ test("local API exposes files, diff options and sources while validating scopes 
   const api = appRouter.createCaller({ reader: async () => reader });
   expect((await api.localChanges()).files.map(file => file.path)).toEqual(["file"]);
   expect(await api.localSources({ scope: "all", path: "file" })).toMatchObject({ state: "text", after: { text: "first   value\n" } });
-  for (const algorithm of ["myers", "histogram", "patience", "minimal"] as const) {
-    expect(await api.localDiff({ scope: "unstaged", path: "file", algorithm })).toMatchObject({ state: "text", patch: expect.stringContaining("+first   value") });
-  }
+  expect(await api.localDiff({ scope: "unstaged", path: "file" })).toMatchObject({ state: "text", patch: expect.stringContaining("+first   value") });
   expect(await api.localDiff({ scope: "all", path: "file", whitespace: "all" })).toEqual({ state: "text", patch: "" });
   await expect(api.localSources({ scope: "all", path: "../outside" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   await expect(api.localDiff({ scope: "unknown" as LocalScope, path: "file" })).rejects.toMatchObject({ code: "BAD_REQUEST" });

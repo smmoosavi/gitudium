@@ -20,6 +20,9 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.19.0(typescript@5.9.3)
+      '@vscode/diff':
+        specifier: 0.0.2-0
+        version: 0.0.2-0
       react:
         specifier: ^19.0.0
         version: 19.3.0
@@ -29,12 +32,6 @@ importers:
       shiki:
         specifier: ^4.5.0
         version: 4.5.0
-      tree-sitter-wasms:
-        specifier: ^0.1.13
-        version: 0.1.13
-      web-tree-sitter:
-        specifier: ^0.20.8
-        version: 0.20.8
       zod:
         specifier: ^4.0.0
         version: 4.6.5
@@ -565,6 +562,9 @@ packages:
     peerDependencies:
       vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
 
+  '@vscode/diff@0.0.2-0':
+    resolution: {integrity: sha512-gmwM9W6mLnqNxcCd0u9WTuL3JJjaAuicoNcPWNEbHFe8OS8SvdQ6q+txVQTwLT6ezUnXQ6e8sQwmjPSE384yxQ==}
+
   baseline-browser-mapping@2.11.27:
     resolution: {integrity: sha512-ElY12DaROGuan+lMmZ8Cvo/ZUbXPe7Enc/9VU/b1T3Kp4dwytRcNdR8DoSJN5SNJT/CuvcCA0DHDVmMOCePdRQ==}
     engines: {node: '>=6.0.0'}
@@ -782,9 +782,6 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
-  tree-sitter-wasms@0.1.13:
-    resolution: {integrity: sha512-wT+cR6DwaIz80/vho3AvSF0N4txuNx/5bcRKoXouOfClpxh/qqrF4URNLQXbbt8MaAxeksZcZd1j8gcGjc+QxQ==}
-
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
@@ -862,9 +859,6 @@ packages:
         optional: true
       yaml:
         optional: true
-
-  web-tree-sitter@0.20.8:
-    resolution: {integrity: sha512-weOVgZ3aAARgdnb220GqYuh7+rZU0Ka9k9yfKtGAzEYMa6GgiCzW9JjQRJyCJakvibQW+dfjJdihjInKuuCAUQ==}
 
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
@@ -1297,6 +1291,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@vscode/diff@0.0.2-0': {}
+
   baseline-browser-mapping@2.11.27: {}
 
   browserslist@4.29.3:
@@ -1548,8 +1544,6 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
 
-  tree-sitter-wasms@0.1.13: {}
-
   trim-lines@3.0.1: {}
 
   typescript@5.9.3: {}
@@ -1606,8 +1600,6 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.4
       fsevents: 2.3.3
-
-  web-tree-sitter@0.20.8: {}
 
   yallist@3.1.1: {}
 

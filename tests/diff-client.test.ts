@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DiffPatch } from "../src/client/DiffPatch";
-import { buildDiffModel, type DiffEngine } from "../src/client/diffModel";
-import { diffModeChange } from "../src/client/diffEngine";
-import { createWordHighlighter, patchHighlights } from "../src/client/wordDiff";
+import { buildDiffModel } from "../src/client/diffModel";
+import { diffModeChange } from "../src/client/diff";
 import { readWhitespaceMode, writeWhitespaceMode, whitespaceStorageKey, diffStorageKey, effectiveDiffMode, readDiffMode, splitPatch, writeDiffMode, readDiffWrap, writeDiffWrap, wrapStorageKey } from "../src/client/diff";
 
 test("raw metadata and hunk headers are hidden in both modes while source remains visible", () => {
@@ -95,7 +94,7 @@ test("filtered comparisons expose working context controls and expand both sourc
   const patch = "@@ -1 +1 @@\n-old\n+new\n";
   const sources = { before: { text: "old\na \nb\n" }, after: { text: "new\na\nb\n" } };
   for (const mode of ["unified", "split"] as const) {
-    const props = { patch, mode, contextEnabled: false, sources, onExpand: () => {} };
+    const props = { patch, mode, filtered: true, sources, onExpand: () => {} };
     const html = renderToStaticMarkup(createElement(DiffPatch, props));
     expect(html).toContain("2 hidden lines");
     expect(html).not.toContain('disabled=""');
@@ -113,7 +112,7 @@ test("filtered comparisons expose working context controls and expand both sourc
 
 test("filtered full file handles omitted blank-line insertions with unequal source lengths", () => {
   for (const mode of ["unified", "split"] as const) {
-    const html = renderToStaticMarkup(createElement(DiffPatch, { patch: "@@ -1 +1 @@\n-old\n+new\n", mode, contextEnabled: false, full: true, sources: { before: { text: "old\n" }, after: { text: "new\n\n" } } }));
+    const html = renderToStaticMarkup(createElement(DiffPatch, { patch: "@@ -1 +1 @@\n-old\n+new\n", mode, filtered: true, full: true, sources: { before: { text: "old\n" }, after: { text: "new\n\n" } } }));
     expect(html).not.toContain("hidden lines");
     expect(html).toContain('2</span>');
     expect((html.match(mode === "unified" ? /unified-line addition/g : /split-line addition/g) ?? []).length).toBe(1);
@@ -189,110 +188,4 @@ test("renderer escapes file content and produces only one pane in unified mode",
   const unified = renderToStaticMarkup(createElement(DiffPatch, { patch, mode: effectiveDiffMode("split", "added") }));
   expect(unified).toContain('class="patch"');
   expect(unified).not.toContain("split-side");
-});
-
-test("word highlights preserve exact text and identify replacements, insertions and deletions", () => {
-  for (const [before, after, removed, added] of [
-    ["const value = old;", "const value = fresh;", "old", "fresh"],
-    ["call(a)", "call(a, b)", "", ", b"],
-    ["call(a, b)", "call(a)", ", b", ""],
-    ["你好 café 👋", "你好 coffee 🌍", "café👋", "coffee🌍"],
-    ["\tvalue  ", "  value ", "\t  ", "   "],
-    ["value = ;", "value = added;", "", "added"],
-  ]) {
-    const result = createWordHighlighter()(before!, after!)!;
-    expect(result.before.map(segment => segment.text).join("")).toBe(before!);
-    expect(result.after.map(segment => segment.text).join("")).toBe(after!);
-    expect(result.before.filter(segment => segment.changed).map(segment => segment.text).join("")).toBe(removed!);
-    expect(result.after.filter(segment => segment.changed).map(segment => segment.text).join("")).toBe(added!);
-  }
-});
-
-test("patch highlights pair only replacements and skip metadata, unmatched rows and markers", () => {
-  const patch = "--- a/old\n+++ b/new\n@@ -1,3 +1,2 @@\n-const old = 1;\n\\ No newline at end of file\n-extra\n+const fresh = 1;\n\\ No newline at end of file\n context\n@@ -9 +8 @@\n-old\n+new\n";
-  const highlights = patchHighlights(patch);
-  expect([...highlights.keys()]).toEqual([3, 6]);
-  const rows = splitPatch(patch, highlights);
-  expect(rows[3]).toMatchObject({ left: { noNewline: true }, right: { noNewline: true } });
-  expect(patchHighlights("@@ -0,0 +1 @@\n+added\n").size).toBe(0);
-  expect(patchHighlights("@@ -1 +0,0 @@\n-deleted\n").size).toBe(0);
-});
-
-test("word matching falls back for long lines, expensive pairs and oversized blocks", () => {
-  const highlight = createWordHighlighter();
-  expect(highlight("same", "same")).toBeUndefined();
-  expect(highlight("a".repeat(4097), "b")).toBeUndefined();
-  expect(highlight("a ".repeat(200), "b ".repeat(200))).toBeUndefined();
-  const patch = "@@ -1,101 +1,101 @@\n" + "-old\n".repeat(101) + "+new\n".repeat(101);
-  expect(patchHighlights(patch).size).toBe(0);
-  const budgeted = createWordHighlighter();
-  let matches = 0;
-  for (let i = 0; i < 100; i++) if (budgeted("a ".repeat(100), "a ".repeat(99) + "b ")) matches++;
-  expect(matches).toBeGreaterThan(0);
-  expect(matches).toBeLessThan(100);
-});
-
-test("both modes render inline changes safely without highlighting context or losing markers", () => {
-  const patch = "@@ -1,2 +1,2 @@\n context\n-const value = old;\n\\ No newline at end of file\n+const value = <script>;\n\\ No newline at end of file\n";
-  for (const mode of ["unified", "split"] as const) {
-    for (const wrap of [false, true]) {
-      const html = renderToStaticMarkup(createElement(DiffPatch, { patch, mode, wrap }));
-      expect(html).toContain('<mark class="word-change">old</mark>');
-      expect(html).toContain('<mark class="word-change">&lt;script&gt;</mark>');
-      expect(html).toContain("const value = ");
-      expect(html).toContain("No newline at end of file");
-      expect(html).not.toContain("<script>");
-      expect(html).not.toContain('<mark class="word-change">context');
-    }
-  }
-});
-
-test("unrelated replacement lines fall back while related edits keep inline highlights", () => {
-  const before = 'const SUMMARY = "%H%x00%h%x00%P%x00%s%x00%an%x00%ae%x00%aI";';
-  const after = 'import { SUMMARY_FORMAT, DETAILS_FORMAT, parseReferences, referenceNames, parseSummaries, parseDetails, parseChangedFiles } from "./parsers";';
-  for (const [left, right] of [[before, after], ['old " ;', 'new " ;'], ['x short', 'x completely unrelated identifiers'], ['', 'added'], [';', ',']]) {
-    expect(createWordHighlighter()(left!, right!)).toBeUndefined();
-    const patch = `@@ -1 +1 @@\n-${left}\n+${right}\n`;
-    expect(patchHighlights(patch).size).toBe(0);
-    for (const mode of ["unified", "split"] as const) {
-      const html = renderToStaticMarkup(createElement(DiffPatch, { patch, mode }));
-      expect(html).not.toContain('class="word-change"');
-      expect(html).toContain("addition");
-      expect(html).toContain("deletion");
-    }
-  }
-  const related = createWordHighlighter()("  ChangedFile, CommitDetails, CommitSummary,", "  ChangedFile, CommitDetails, DiffResult,");
-  expect(related?.before.filter(segment => segment.changed).map(segment => segment.text).join("")).toBe("CommitSummary");
-  expect(related?.after.filter(segment => segment.changed).map(segment => segment.text).join("")).toBe("DiffResult");
-});
-
-test("renderer consumes a replaceable diff engine without parsing the patch", () => {
-  const engine: DiffEngine = patch => {
-    expect(patch).toBe("opaque input");
-    return {
-      unified: [{ text: "shared new", prefix: "+", kind: "addition", segments: [{ text: "shared ", changed: false }, { text: "new", changed: true }] }],
-      split: [{ left: { text: "shared old", number: 7, kind: "deletion", noNewline: true }, right: { text: "shared new", number: 9, kind: "addition", segments: [{ text: "shared ", changed: false }, { text: "new", changed: true }] } }],
-    };
-  };
-  expect(buildDiffModel("opaque input", engine).split).toHaveLength(1);
-  for (const mode of ["unified", "split"] as const) {
-    const html = renderToStaticMarkup(createElement(DiffPatch, { patch: "opaque input", mode, engine }));
-    expect(html).toContain('<mark class="word-change">new</mark>');
-    expect(html).not.toContain("opaque input");
-    if (mode === "split") {
-      expect(html).toContain("shared old");
-      expect(html).toContain("No newline at end of file");
-      expect(html).toContain('aria-hidden="true">7');
-    }
-  }
-});
-
-test("default diff model preserves unified patch text and split parser behavior", () => {
-  const patch = "--- a/file\n+++ b/file\n@@ -1,2 +1,2 @@\n context\n-const old = 1;\n+const fresh = 1;\n\\ No newline at end of file\n";
-  const model = buildDiffModel(patch);
-  expect(model.unified.map(line => (line.prefix ?? "") + line.text).join("\n")).toBe(patch);
-  for (const line of model.unified) {
-    if (line.segments) expect(line.segments.map(segment => segment.text).join("")).toBe(line.text);
-  }
-  expect(model.split.map(row => "header" in row ? { header: row.header } : row)).toEqual(splitPatch(patch, patchHighlights(patch)));
 });

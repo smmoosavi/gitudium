@@ -9,13 +9,17 @@ async function instrumentWorkers(page: Page) {
       onmessage: ((event: { data: unknown }) => void) | null;
       finish: (text: string) => void;
     }> = [];
+    const NativeWorker = window.Worker;
     class Worker {
       jobs: typeof workers[number]["jobs"] = [];
       terminated = 0;
       onmessage: typeof workers[number]["onmessage"] = null;
       onerror = null;
       onmessageerror = null;
-      constructor() { workers.push(this); }
+      constructor(url: URL, options: WorkerOptions) {
+        if (String(url).includes("diff.worker")) return new NativeWorker(url, options) as unknown as Worker;
+        workers.push(this);
+      }
       postMessage(job: typeof workers[number]["jobs"][number]) { this.jobs.push(job); }
       terminate() { this.terminated++; }
       finish(text: string) {

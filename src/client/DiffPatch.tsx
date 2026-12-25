@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import type { DiffMode } from "./diff";
 import type { SyntaxResult } from "./syntaxTypes";
 import { applyDiffSyntax } from "./diffSyntax";
-import { buildDiffModel, type DiffEngine, type DiffSegment } from "./diffModel";
+import { useDiffModel } from "./useDiffModel";
+import type { DiffSegment } from "./diffModel";
 
 function inlineText(text: string, segments?: DiffSegment[]) {
   const meaningful = /[\p{L}\p{N}_]/u.test(text) ? /[\p{L}\p{N}_]/u : /\S/;
@@ -30,9 +31,9 @@ function gapControls(gap: ContextGap, onExpand?: (id: string, direction: "above"
   </span><span className="context-gap-label">{gap.count} hidden lines</span></span>;
 }
 
-export function DiffPatch({ patch, mode, wrap = false, engine, sources, expansion = {}, full = false, onExpand, syntax, contextEnabled = true }: { contextEnabled?: boolean; syntax?: SyntaxResult; patch: string; mode: DiffMode; wrap?: boolean; engine?: DiffEngine; sources?: ContextSources; expansion?: ContextExpansion; full?: boolean; onExpand?: (id: string, direction: "above" | "below") => void }) {
-  const base = useMemo(() => buildDiffModel(patch, engine), [patch, engine]);
-  const contextModel = useMemo(() => sources ? expandDiffContext(base, sources, expansion, full, !contextEnabled) : pendingDiffContext(base), [base, sources, expansion, full, contextEnabled]);
+export function DiffPatch({ patch, mode, wrap = false, sources, expansion = {}, full = false, onExpand, syntax, filtered = false }: { filtered?: boolean; syntax?: SyntaxResult; patch: string; mode: DiffMode; wrap?: boolean; sources?: ContextSources; expansion?: ContextExpansion; full?: boolean; onExpand?: (id: string, direction: "above" | "below") => void }) {
+  const base = useDiffModel(patch, sources, filtered);
+  const contextModel = useMemo(() => sources ? expandDiffContext(base, sources, expansion, full, filtered) : pendingDiffContext(base), [base, sources, expansion, full, filtered]);
   const model = useMemo(() => applyDiffSyntax(contextModel, syntax), [contextModel, syntax]);
   const rows = model.split.filter(row => !("header" in row));
   const expand = onExpand;
