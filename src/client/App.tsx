@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CommitListHandle } from "./CommitList";
 import { defaultLayout } from "./layout";
 import { ViewToggle, layoutOptions } from "./ViewToggle";
@@ -17,7 +17,7 @@ import { usePreference } from "./usePreference";
 import { useCommitSelection } from "./useCommitSelection";
 import { useSyntaxService } from "./useSyntaxService";
 import { useQuery } from "@tanstack/react-query";
-import type { LocalScope } from "../repository/types";
+import type { LocalScope, CommitSummary } from "../repository/types";
 import { LOCAL_CHANGES_ID } from "./localChanges";
 
 export function App() {
@@ -33,9 +33,14 @@ export function App() {
     ? `minmax(0, ${sizes.primary}fr) 6px minmax(0, ${(100 - sizes.primary) * sizes.secondary / 100}fr) 6px minmax(0, ${(100 - sizes.primary) * (100 - sizes.secondary) / 100}fr)`
     : split(sizes.primary);
   const [revision, setRevision] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setActive] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const setSelected = (id: string | null, extend = false) => {
+    if (!extend || !anchor || anchor === LOCAL_CHANGES_ID) setAnchor(id);
+    setActive(id);
+  };
   const localSelected = selected === LOCAL_CHANGES_ID;
-  const detailId = useCommitSelection(localSelected ? null : selected);
+
   const [localScope, setLocalScope] = useState<LocalScope>("all");
   const syntaxService = useSyntaxService();
   const [focusedPane, setFocusedPane] = useState<FocusedPane>("commits");
@@ -46,6 +51,9 @@ export function App() {
   const [historyOrder, setHistoryOrder] = usePreference(viewerPreferences.historyOrder);
   const revealSelection = useRef(false);
   const { metadata, references, history, commits, loadMoreHistory } = useRepositoryQueries(revision, refExclusions, historyOrder);
+  const extending = anchor && selected && anchor !== selected;
+  const range = useMemo(() => extending ? commitRange(commits, anchor, selected) : null, [commits, anchor, selected, extending]);
+  const detailId = useCommitSelection(localSelected ? null : range?.end ?? selected);
   const localChanges = useQuery({ queryKey: ["localChanges"], enabled: metadata.isSuccess && !metadata.data.bare,
     queryFn: ({ signal }) => api.localChanges.query(undefined, { signal }), refetchInterval: 2000, retry: false });
   const hasLocalRow = metadata.isSuccess && !metadata.data.bare;
@@ -99,14 +107,14 @@ export function App() {
     </div>
     <div ref={viewerRef} className={`viewer layout-${mode}`} style={{ gridTemplateColumns: columns, gridTemplateRows: mode === "columns" ? "minmax(0, 1fr)" : split(sizes.secondary) }}>
       <HistoryPane historyRef={historyRef} commitListRef={commitListRef} focusedPane={focusedPane} onPaneFocus={setFocusedPane}
-        order={historyOrder} onOrderChange={value => { revealSelection.current = true; setHistoryOrder(value); }}
+        order={historyOrder} onOrderChange={value => { revealSelection.current = true; setSelected(selected); setHistoryOrder(value); }}
         refExclusions={refExclusions} onRefExclusionsChange={value => { setRefExclusions(value); setSelected(null); setFocusedPane("commits"); }}
         revision={revision} onRevisionChange={value => { setRevision(value); setSelected(null); setFocusedPane("commits"); }}
         references={references.data} referencesPending={references.isPending} referencesSuccess={references.isSuccess}
         referencesError={references.isError ? references.error : null} onReferencesRetry={() => void references.refetch()}
         historyPending={history.isPending} historySuccess={history.isSuccess} historyError={history.isError ? history.error : null}
         onHistoryRetry={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}
-        commits={commits} head={metadata.data?.head} selected={selected} onSelect={setSelected}
+        commits={commits} head={metadata.data?.head} selected={selected} rangeIds={range?.ids} onSelect={setSelected}
         localChanges={hasLocalRow ? { count: localChanges.data?.files.length, selected: localSelected, pending: localChanges.isPending, error: localChanges.isError, onSelect: () => { setSelected(LOCAL_CHANGES_ID); if (localChanges.isError) void localChanges.refetch(); } } : undefined}
         canLoadMore={history.hasNextPage && !history.isFetching && !history.isError} onLoadMore={loadMoreHistory} fetchingNextPage={history.isFetchingNextPage} />
       <ResizeHandle className="primary-resizer" axis="vertical" viewer={viewerRef} value={sizes.primary} initial={defaultLayout().sizes[mode].primary} label="Resize commit log" onChange={value => resize("primary", value)} />
@@ -115,11 +123,25 @@ export function App() {
         local={{ changes: localChanges.data, scope: localScope, onScopeChange: setLocalScope, refreshing: localChanges.isFetching, onRefresh: () => void localChanges.refetch() }}
         diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} />
       : localSelected ? <><section className="files-panel" aria-label="Local changes">{localChanges.isError ? <Failure error={localChanges.error} retry={() => void localChanges.refetch()} /> : <p className="empty-hint" role="status">Loading local changes…</p>}</section><section className="diff-panel" aria-label="File diff" /></>
-      : detailId ? <CommitView key={detailId} syntaxService={syntaxService} navigationRef={detailNavigationRef} id={detailId} diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} /> : <>
-        <section className="files-panel" aria-label="Commit details and changed files" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>Commit details</h2></div><p className="empty-hint">Select a commit to inspect its changed files.</p></>}</section>
+      : extending && !range ? <><section className="files-panel"><p className="empty-hint" role="status">Select commits on the same first-parent chain in the loaded history.</p></section><section className="diff-panel" aria-label="File diff" /></>
+      : detailId ? <CommitView key={range ? range.start + detailId : detailId} range={range} syntaxService={syntaxService} navigationRef={detailNavigationRef} id={detailId} diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} /> : <>
+        <section className="files-panel" aria-label="Commit details and changed files" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>Commit details</h2></div><p className="empty-hint">Select a commit to inspect its changed files. Shift-click another commit to see their combined diff.</p></>}</section>
         <section className="diff-panel" aria-label="File diff" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>File diff</h2></div><div className="empty-state"><span className="brand-mark empty-icon" aria-hidden="true">G</span><h3>Explore your repository</h3><p>Select a commit from the log to inspect its<br />changed files and diffs.</p></div></>}</section>
       </>}
     </div>
     <footer className="status-bar"><span className={`connection ${connection}`} role="status"><span className="status-dot" aria-hidden="true" />{connection === "connected" ? "Live updates connected" : connection === "connecting" ? "Connecting live updates…" : "Disconnected — reconnecting. Displayed data may be stale."}</span></footer>
   </main>;
+}
+
+function commitRange(commits: CommitSummary[], anchor: string, active: string) {
+  const parents = new Map(commits.map(commit => [commit.id, commit.parents[0]]));
+  for (const end of [anchor, active]) {
+    const start = end === anchor ? active : anchor;
+    const ids = new Set<string>();
+    for (let id: string | undefined = end; id && parents.has(id); id = parents.get(id)) {
+      ids.add(id);
+      if (id === start) return { start, end, ids };
+    }
+  }
+  return null;
 }

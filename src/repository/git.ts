@@ -234,13 +234,17 @@ export class GitRepositoryReader implements RepositoryReader {
     return { commits, nextCursor: { snapshot, offset: offset + limit } };
   }
 
-  private async comparison(id: string, signal?: AbortSignal): Promise<string[]> {
-    const parents = (await this.run(["log", "-1", "--format=%P", id, "--"], signal)).trim();
+  private async comparison(id: string, signal?: AbortSignal, rangeStart?: string): Promise<string[]> {
+    const start = rangeStart === undefined ? id : await this.resolve(rangeStart, signal);
+    const parents = (await this.run(["log", "-1", "--format=%P", start, "--"], signal)).trim();
+    if (!parents && start !== id) {
+      const empty = await this.run(["hash-object", "-t", "tree", "--stdin"], signal, undefined, "");
+      return [empty.trim(), id];
+    }
     return parents ? [parents.split(" ")[0], id] : [id];
   }
 
-  private async files(id: string, signal?: AbortSignal): Promise<ChangedFile[]> {
-    const comparison = await this.comparison(id, signal);
+  private async files(comparison: string[], signal?: AbortSignal): Promise<ChangedFile[]> {
     const args = ["diff-tree", "--root", "--no-commit-id", "-r", "-z", "--no-ext-diff", "--no-textconv", "--find-renames", "--find-copies", "--find-copies-harder", "-l1000"];
     const output = await this.run([...args, "--name-status", ...comparison, "--"], signal);
     const counts = parseNumstat(await this.run([...args, "--numstat", ...comparison, "--"], signal));
@@ -253,19 +257,20 @@ export class GitRepositoryReader implements RepositoryReader {
     });
   }
 
-  async commit(revision: string, signal?: AbortSignal): Promise<CommitDetails> {
+  async commit(revision: string, signal?: AbortSignal, rangeStart?: string): Promise<CommitDetails> {
     const id = await this.resolve(revision, signal);
     const output = await this.run(["log", "-1", "-z", `--format=${DETAILS_FORMAT}`, id, "--"], signal);
     const details = parseDetails(output, referenceNames(await this.references(signal)));
-    return { ...details, files: await this.files(id, signal) };
+    const comparison = await this.comparison(id, signal, rangeStart);
+    return { ...details, diffBase: comparison.length === 2 ? comparison[0] : null, files: await this.files(comparison, signal) };
   }
 
   /** Sources are restricted to exact changed-file destinations, never arbitrary tree paths. */
-  async sources(revision: string, path: string, signal?: AbortSignal): Promise<SourceResult> {
+  async sources(revision: string, path: string, signal?: AbortSignal, rangeStart?: string): Promise<SourceResult> {
     validatePath(path);
     const id = await this.resolve(revision, signal);
-    const comparison = await this.comparison(id, signal);
-    const file = (await this.files(id, signal)).find(file => file.path === path);
+    const comparison = await this.comparison(id, signal, rangeStart);
+    const file = (await this.files(comparison, signal)).find(file => file.path === path);
     if (!file) invalid("Expected an exact changed-file path for this commit.");
     const base = comparison.length === 2 ? comparison[0] : null;
     const sides: { revision: string; path: string }[] = [];
@@ -299,14 +304,14 @@ export class GitRepositoryReader implements RepositoryReader {
     };
   }
 
-  async diff(revision: string, path?: string, signal?: AbortSignal, whitespace: WhitespaceMode = "none"): Promise<DiffResult> {
+  async diff(revision: string, path?: string, signal?: AbortSignal, whitespace: WhitespaceMode = "none", rangeStart?: string): Promise<DiffResult> {
     if (path !== undefined) validatePath(path);
     const id = await this.resolve(revision, signal);
-    const comparison = await this.comparison(id, signal);
+    const comparison = await this.comparison(id, signal, rangeStart);
     const whitespaceFlags = whitespace === "trailing" ? ["--ignore-space-at-eol"]
       : whitespace === "all" ? ["--ignore-all-space"]
       : whitespace === "all-and-blank-lines" ? ["--ignore-all-space", "--ignore-blank-lines"] : [];
-    const file = path === undefined ? undefined : (await this.files(id, signal)).find(file => file.path === path);
+    const file = path === undefined ? undefined : (await this.files(comparison, signal)).find(file => file.path === path);
     // A destination-only pathspec hides the rename/copy source from Git's tree diff.
     const args = file?.previousPath && comparison.length === 2
       ? ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--full-index", "--diff-algorithm=myers", ...whitespaceFlags, `${comparison[0]}:${file.previousPath}`, `${id}:${file.path}`, "--"]

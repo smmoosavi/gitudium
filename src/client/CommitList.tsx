@@ -14,11 +14,12 @@ export interface CommitListHandle {
 export const CommitList = forwardRef<CommitListHandle, {
   commits: CommitSummary[];
   selected: string | null;
-  onSelect: (id: string) => void;
+  rangeIds?: Set<string>;
+  onSelect: (id: string, extend?: boolean) => void;
   canLoadMore?: boolean;
   onLoadMore?: () => void;
   head?: string | null;
-}>(function CommitList({ commits, selected, onSelect, canLoadMore = false, onLoadMore, head = null }, ref) {
+}>(function CommitList({ commits, selected, rangeIds, onSelect, canLoadMore = false, onLoadMore, head = null }, ref) {
   const previousGraph = useRef<GraphLayout | undefined>(undefined);
   const graph = useMemo(() => layoutCommitGraph(commits, head, previousGraph.current), [commits, head]);
   useLayoutEffect(() => { previousGraph.current = graph; }, [graph]);
@@ -120,8 +121,9 @@ export const CommitList = forwardRef<CommitListHandle, {
         return <li key={item.key} data-index={item.index}
           aria-posinset={item.index + 1} aria-setsize={commits.length}
           style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)` }}>
-          <button data-commit-id={commit.id} data-commit-index={item.index} aria-pressed={selected === commit.id}
-            onFocus={() => onSelect(commit.id)} onClick={() => onSelect(commit.id)}>
+          <button data-commit-id={commit.id} data-commit-index={item.index} aria-pressed={selected === commit.id || !!rangeIds?.has(commit.id)}
+            onMouseDown={event => { if (event.shiftKey) event.preventDefault(); }}
+            onFocus={() => { if (selected !== commit.id) onSelect(commit.id); }} onClick={event => onSelect(commit.id, event.shiftKey)}>
             <span className="commit-graph-window"><CommitGraph row={graph.rows[item.index]!} width={lanes} /></span>
             {commit.parents.length === 0 && <span className="sr-only">Root commit. </span>}
             <strong title={commit.subject || "(No subject)"}>{commit.subject || "(No subject)"}</strong>

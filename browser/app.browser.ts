@@ -192,3 +192,19 @@ test("log exclusion settings save, reload, and combine with the reference select
   await expect.poll(() => page.evaluate(() => localStorage.getItem("gitudium.ref-exclusions.v1"))).toBe("");
   await expect.poll(() => repository.requests.filter(request => request.method === "history").at(-1)?.input?.exclude).toBeUndefined();
 });
+
+test("Shift-click selects an inclusive range in either direction", async ({ page, repository }) => {
+  const row = (index: number) => page.locator(`[data-commit-index="${index}"]`);
+  await row(0).click();
+  await row(2).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("Combined diff · 3 commits")).toBeVisible();
+  await expect(page.locator('.commits [aria-pressed="true"]')).toHaveCount(3);
+  for (const method of ["commit", "diff", "sources"]) {
+    await expect.poll(() => repository.requests.filter(request => request.method === method).at(-1)?.input)
+      .toMatchObject({ revision: id(0), rangeStart: id(2) });
+  }
+  await row(2).click();
+  await expect(page.locator(".commit-summary h3")).toHaveText("Fixture commit 2");
+  await row(1).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
+});

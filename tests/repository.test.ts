@@ -704,3 +704,19 @@ test("saved ref exclusions omit roots, retain shared ancestors, and yield to exp
   await git(path, "checkout", "--detach", agent);
   expect((await reader.history({ exclude })).commits.map(item => item.id)).toContain(agent);
 });
+
+test("combined diff uses the parent of the first commit, including a root", async () => {
+  const path = await fixture();
+  const root = await commit(path, "file", "before\n", "root");
+  const start = await commit(path, "file", "middle\n", "middle");
+  const end = await commit(path, "file", "after\n", "end");
+  const reader = await GitRepositoryReader.discover(path);
+  expect(await reader.sources(end, "file", undefined, start)).toMatchObject({
+    before: { text: "before\n" }, after: { text: "after\n" },
+  });
+  expect(await reader.diff(end, "file", undefined, "none", start)).toMatchObject({
+    patch: expect.stringContaining("-before\n+after"),
+  });
+  expect((await reader.commit(end, undefined, root)).files).toMatchObject([{ status: "added" }]);
+  expect(await reader.sources(end, "file", undefined, root)).toMatchObject({ before: null, after: { text: "after\n" } });
+});

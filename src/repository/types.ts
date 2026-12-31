@@ -119,7 +119,7 @@ export interface RepositoryReader {
   metadata(signal?: AbortSignal): Promise<RepositoryMetadata>;
   references(signal?: AbortSignal): Promise<Reference[]>;
   history(query?: HistoryQuery, signal?: AbortSignal): Promise<HistoryPage>;
-  commit(revision: string, signal?: AbortSignal): Promise<CommitDetails>;
-  diff(revision: string, path?: string, signal?: AbortSignal, whitespace?: WhitespaceMode): Promise<DiffResult>;
-  sources(revision: string, path: string, signal?: AbortSignal): Promise<SourceResult>;
+  commit(revision: string, signal?: AbortSignal, rangeStart?: string): Promise<CommitDetails>;
+  diff(revision: string, path?: string, signal?: AbortSignal, whitespace?: WhitespaceMode, rangeStart?: string): Promise<DiffResult>;
+  sources(revision: string, path: string, signal?: AbortSignal, rangeStart?: string): Promise<SourceResult>;
 }

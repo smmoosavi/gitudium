@@ -7,6 +7,7 @@ import type { RepositoryReader } from "../repository/types";
 
 const t = initTRPC.context<{ reader: () => Promise<RepositoryReader> }>().create();
 const revision = z.string().min(1).max(1024).refine(isRevision, "Expected a non-option revision.");
+const rangeStart = revision.optional();
 const snapshotId = z.string().regex(/^[a-f0-9]{64}$/);
 // Only the API caps path length; direct reader calls retain literal-path validation without a length cap.
 const path = z.string().min(1).max(8192).refine(isLiteralPath, "Expected a repository-relative path.");
@@ -47,13 +48,13 @@ export const appRouter = t.router({
     limit: z.number().int().min(1).max(HISTORY_CHUNK_SIZE).optional(),
     cursor: z.object({ snapshot: snapshotId, offset: z.number().int().min(0).max(1_000_000) }).optional(),
   }).optional()).query(({ ctx, input, signal }) => read(() => ctx.reader.history(input, signal))),
-  commit: repositoryProcedure.input(z.object({ revision })).query(({ ctx, input, signal }) => read(() => ctx.reader.commit(input.revision, signal))),
+  commit: repositoryProcedure.input(z.object({ revision, rangeStart })).query(({ ctx, input, signal }) => read(() => ctx.reader.commit(input.revision, signal, input.rangeStart))),
   diff: repositoryProcedure.input(z.object({
-    revision,
+    revision, rangeStart,
     path: path.optional(),
     whitespace: z.enum(["none", "trailing", "all", "all-and-blank-lines"]).default("none"),
-  })).query(({ ctx, input, signal }) => read(() => ctx.reader.diff(input.revision, input.path, signal, input.whitespace))),
-  sources: repositoryProcedure.input(z.object({ revision, path })).query(({ ctx, input, signal }) => read(() => ctx.reader.sources(input.revision, input.path, signal))),
+  })).query(({ ctx, input, signal }) => read(() => ctx.reader.diff(input.revision, input.path, signal, input.whitespace, input.rangeStart))),
+  sources: repositoryProcedure.input(z.object({ revision, rangeStart, path })).query(({ ctx, input, signal }) => read(() => ctx.reader.sources(input.revision, input.path, signal, input.rangeStart))),
   health: t.procedure
     .input(z.object({ name: z.string().trim().min(1).max(80) }))
     .query(({ input }) => ({
