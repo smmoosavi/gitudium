@@ -1,10 +1,11 @@
 import { useEffect, type RefObject } from "react";
-import { ignoresNavigation, navigationAction, navigationKey, parentNavigationAction, type FocusedPane, type NavigationAction } from "./navigation";
+import { commitSelectionAction, type CommitSelectionAction, ignoresNavigation, navigationAction, navigationKey, parentNavigationAction, type FocusedPane, type NavigationAction } from "./navigation";
 
 export interface CommitNavigationAdapter {
   count: number;
   selectedIndex: number;
   select: (index: number) => void;
+  applySelection?: (action: CommitSelectionAction) => void;
   reveal: (index: number, focus: boolean) => void;
 }
 
@@ -51,6 +52,15 @@ export function coordinateNavigation(state: KeyboardNavigationState, key: string
 
 export function listenForNavigation(target: Pick<Window, "addEventListener" | "removeEventListener">, state: KeyboardNavigationState): () => void {
   const handleKey = (event: KeyboardEvent) => {
+    if (state.focusedPane === "commits" && state.commits.applySelection && event.target instanceof HTMLElement) {
+      const index = event.target.dataset.commitIndex;
+      const action = index === undefined ? null : commitSelectionAction(event, Number(index));
+      if (action) {
+        event.preventDefault();
+        if (action.kind !== "toggle" || !event.repeat) state.commits.applySelection(action);
+        return;
+      }
+    }
     if (ignoresNavigation(event)) return;
     coordinateNavigation(state, event.key, () => event.preventDefault());
   };

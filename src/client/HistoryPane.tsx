@@ -30,6 +30,7 @@ interface HistoryPaneProps {
   commits: CommitSummary[];
   head: string | null | undefined;
   selected: string | null;
+  cursor?: string | null;
   rangeIds?: Set<string>;
   onSelect: (id: string, extend?: boolean, toggle?: boolean) => void;
   canLoadMore: boolean;
@@ -40,7 +41,7 @@ interface HistoryPaneProps {
 
 export function HistoryPane({ historyRef, commitListRef, focusedPane, onPaneFocus, revision, onRevisionChange, refExclusions = "", onRefExclusionsChange, order, onOrderChange,
   references, referencesPending, referencesSuccess, referencesError, onReferencesRetry,
-  historyPending, historySuccess, historyError, onHistoryRetry, commits, head, selected, rangeIds, onSelect,
+  historyPending, historySuccess, historyError, onHistoryRetry, commits, head, selected, cursor, rangeIds, onSelect,
   canLoadMore, onLoadMore, fetchingNextPage, localChanges }: HistoryPaneProps) {
   const listRef = useRef<CommitListHandle>(null);
   const setListRef = useCallback((handle: CommitListHandle | null) => {
@@ -75,7 +76,7 @@ export function HistoryPane({ historyRef, commitListRef, focusedPane, onPaneFocu
         {historyPending && <p role="status">Loading history…</p>}
         {historyError && <Failure error={historyError} retry={onHistoryRetry} />}
         {historySuccess && commits.length === 0 && <p>No commits in this history.</p>}
-        <CommitList key={revision} ref={setListRef} commits={commits} head={head} selected={selected} rangeIds={rangeIds} onSelect={onSelect}
+        <CommitList key={revision} ref={setListRef} commits={commits} head={head} selected={selected} cursor={cursor} rangeIds={rangeIds} onSelect={onSelect}
           canLoadMore={canLoadMore} onLoadMore={onLoadMore} />
         {fetchingNextPage && <p role="status">Loading more history…</p>}
       </section>

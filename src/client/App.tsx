@@ -35,6 +35,7 @@ export function App() {
   const [revision, setRevision] = useState("");
   const [selected, setActive] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const localSelected = selected === LOCAL_CHANGES_ID;
 
@@ -52,6 +53,7 @@ export function App() {
   const range = useMemo(() => extending ? commitRange(commits, anchor, selected) : null, [commits, anchor, selected, extending]);
   const picks = useMemo(() => picked ? commits.filter(commit => picked.has(commit.id)).map(commit => commit.id) : null, [commits, picked]);
   const setSelected = (id: string | null, extend = false, toggle = false) => {
+    setCursor(null);
     if (toggle && id && selected && !localSelected) {
       const next = new Set(picked ?? range?.ids ?? [selected]);
       if (!next.delete(id)) next.add(id);
@@ -70,7 +72,9 @@ export function App() {
     queryFn: ({ signal }) => api.localChanges.query(undefined, { signal }), refetchInterval: 2000, retry: false });
   const hasLocalRow = metadata.isSuccess && !metadata.data.bare;
   const commitOffset = hasLocalRow ? 1 : 0;
-  const selectedCommitIndex = commits.findIndex(commit => commit.id === selected);
+  const focusedId = cursor ?? selected;
+  const selectedCommitIndex = commits.findIndex(commit => commit.id === focusedId);
+
   useEffect(() => {
     if (!revealSelection.current) return;
     if (selected === null || localSelected) { revealSelection.current = false; return; }
@@ -92,6 +96,12 @@ export function App() {
       count: commits.length + commitOffset,
       selectedIndex: localSelected ? 0 : selectedCommitIndex < 0 ? -1 : selectedCommitIndex + commitOffset,
       select: index => setSelected(hasLocalRow && index === 0 ? LOCAL_CHANGES_ID : commits[index - commitOffset]!.id),
+      applySelection: ({ index, kind }) => {
+        const commit = commits[index];
+        if (!commit) return;
+        if (kind !== "focus") setSelected(commit.id, kind === "extend", kind === "toggle");
+        if (kind === "focus" || kind === "toggle") setCursor(commit.id);
+      },
       reveal: revealHistory,
     },
     details: detailNavigationRef,
@@ -102,8 +112,8 @@ export function App() {
     // navigating history without scrolling history when another pane is active.
     if (focusedPane !== "commits" || revealSelection.current || historyRef.current?.contains(document.activeElement) && !document.activeElement?.closest("[data-commit-id], .local-changes-row")) return;
     const index = localSelected ? 0 : selectedCommitIndex < 0 ? -1 : selectedCommitIndex + commitOffset;
-    revealHistory(index, selected !== null);
-  }, [selected, focusedPane, selectedCommitIndex, hasLocalRow]);
+    revealHistory(index, focusedId !== null);
+  }, [focusedId, focusedPane, selectedCommitIndex, hasLocalRow]);
   const repositoryPath = metadata.data?.root ?? metadata.data?.gitDirectory;
   const repositoryName = repositoryPath?.split(/[\\/]/).filter(Boolean).at(-1);
   return <main className="app-shell">
@@ -126,7 +136,7 @@ export function App() {
         referencesError={references.isError ? references.error : null} onReferencesRetry={() => void references.refetch()}
         historyPending={history.isPending} historySuccess={history.isSuccess} historyError={history.isError ? history.error : null}
         onHistoryRetry={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}
-        commits={commits} head={metadata.data?.head} selected={selected} rangeIds={picked ?? range?.ids} onSelect={setSelected}
+        commits={commits} head={metadata.data?.head} selected={selected} cursor={cursor} rangeIds={picked ?? range?.ids} onSelect={setSelected}
         localChanges={hasLocalRow ? { count: localChanges.data?.files.length, selected: localSelected, pending: localChanges.isPending, error: localChanges.isError, onSelect: () => { setSelected(LOCAL_CHANGES_ID); if (localChanges.isError) void localChanges.refetch(); } } : undefined}
         canLoadMore={history.hasNextPage && !history.isFetching && !history.isError} onLoadMore={loadMoreHistory} fetchingNextPage={history.isFetchingNextPage} />
       <ResizeHandle className="primary-resizer" axis="vertical" viewer={viewerRef} value={sizes.primary} initial={defaultLayout().sizes[mode].primary} label="Resize commit log" onChange={value => resize("primary", value)} />

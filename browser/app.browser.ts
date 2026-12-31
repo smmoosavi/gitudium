@@ -252,3 +252,34 @@ test("selected renames follow the original path and cancelled additions disappea
   await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
   await expect(page.locator(".files button")).toHaveAttribute("title", "old → new");
 });
+
+test("keyboard range, independent focus, toggling and Escape work together", async ({ page, repository }) => {
+  const row = (index: number) => page.locator(`[data-commit-index="${index}"]`);
+  const selected = page.locator('.commits [aria-pressed="true"]');
+  await row(1).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(row(2)).toBeFocused();
+  await expect(selected).toHaveCount(2);
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press("Control+ArrowDown");
+  await page.keyboard.press("Meta+ArrowDown");
+  await expect(row(3)).toBeFocused();
+  await expect(row(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press("Control+Space");
+  await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
+  await page.keyboard.press("Meta+Space");
+  await expect(row(3)).toBeFocused();
+  await expect(row(3)).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Control+ArrowUp");
+  await page.keyboard.press("Escape");
+  await expect(row(2)).toBeFocused();
+  await expect(row(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press("Control+Space");
+  await expect(selected).toHaveCount(0);
+  await expect(row(2)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(3)).toHaveAttribute("aria-pressed", "true");
+});

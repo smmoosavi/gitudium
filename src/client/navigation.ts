@@ -85,6 +85,19 @@ export function focusNavigationTarget(viewer: HTMLElement | null, pane: FocusedP
   if (pane === "files" && edge === "start") viewer.querySelector<HTMLElement>(".files-panel")?.scrollTo({ top: 0 });
 }
 
+export type CommitSelectionAction = { index: number; kind: "focus" | "extend" | "toggle" | "select" };
+
+export function commitSelectionAction(event: KeyboardEvent, index: number): CommitSelectionAction | null {
+  const modifier = event.ctrlKey || event.metaKey;
+  if (event.defaultPrevented || event.isComposing || event.altKey || (modifier && event.shiftKey)) return null;
+  if (event.key === "Escape" && !modifier && !event.shiftKey) return { index, kind: "select" };
+  if (modifier && event.key === " ") return { index, kind: "toggle" };
+  if ((modifier || event.shiftKey) && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    return { index: index + (event.key === "ArrowUp" ? -1 : 1), kind: modifier ? "focus" : "extend" };
+  }
+  return null;
+}
+
 export function ignoresNavigation(event: KeyboardEvent): boolean {
   return event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
     || (event.target instanceof HTMLElement && !!event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox']"));

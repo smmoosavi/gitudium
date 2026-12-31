@@ -14,12 +14,13 @@ export interface CommitListHandle {
 export const CommitList = forwardRef<CommitListHandle, {
   commits: CommitSummary[];
   selected: string | null;
+  cursor?: string | null;
   rangeIds?: Set<string>;
   onSelect: (id: string, extend?: boolean, toggle?: boolean) => void;
   canLoadMore?: boolean;
   onLoadMore?: () => void;
   head?: string | null;
-}>(function CommitList({ commits, selected, rangeIds, onSelect, canLoadMore = false, onLoadMore, head = null }, ref) {
+}>(function CommitList({ commits, selected, cursor, rangeIds, onSelect, canLoadMore = false, onLoadMore, head = null }, ref) {
   const previousGraph = useRef<GraphLayout | undefined>(undefined);
   const graph = useMemo(() => layoutCommitGraph(commits, head, previousGraph.current), [commits, head]);
   useLayoutEffect(() => { previousGraph.current = graph; }, [graph]);
@@ -123,7 +124,7 @@ export const CommitList = forwardRef<CommitListHandle, {
           style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${item.start}px)` }}>
           <button data-commit-id={commit.id} data-commit-index={item.index} aria-pressed={selected === commit.id || !!rangeIds?.has(commit.id)}
             onMouseDown={event => { if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault(); }}
-            onFocus={() => { if (selected !== commit.id) onSelect(commit.id); }} onClick={event => onSelect(commit.id, event.shiftKey, event.ctrlKey || event.metaKey)}>
+            onFocus={() => { if (cursor !== commit.id && selected !== commit.id) onSelect(commit.id); }} onClick={event => onSelect(commit.id, event.shiftKey, event.ctrlKey || event.metaKey)}>
             <span className="commit-graph-window"><CommitGraph row={graph.rows[item.index]!} width={lanes} /></span>
             {commit.parents.length === 0 && <span className="sr-only">Root commit. </span>}
             <strong title={commit.subject || "(No subject)"}>{commit.subject || "(No subject)"}</strong>
