@@ -35,10 +35,7 @@ export function App() {
   const [revision, setRevision] = useState("");
   const [selected, setActive] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
-  const setSelected = (id: string | null, extend = false) => {
-    if (!extend || !anchor || anchor === LOCAL_CHANGES_ID) setAnchor(id);
-    setActive(id);
-  };
+  const [picked, setPicked] = useState<Set<string> | null>(null);
   const localSelected = selected === LOCAL_CHANGES_ID;
 
   const [localScope, setLocalScope] = useState<LocalScope>("all");
@@ -53,6 +50,21 @@ export function App() {
   const { metadata, references, history, commits, loadMoreHistory } = useRepositoryQueries(revision, refExclusions, historyOrder);
   const extending = anchor && selected && anchor !== selected;
   const range = useMemo(() => extending ? commitRange(commits, anchor, selected) : null, [commits, anchor, selected, extending]);
+  const picks = useMemo(() => picked ? commits.filter(commit => picked.has(commit.id)).map(commit => commit.id) : null, [commits, picked]);
+  const setSelected = (id: string | null, extend = false, toggle = false) => {
+    if (toggle && id && selected && !localSelected) {
+      const next = new Set(picked ?? range?.ids ?? [selected]);
+      if (!next.delete(id)) next.add(id);
+      const active = next.has(id) ? id : [...next].at(-1) ?? null;
+      setPicked(next.size > 1 ? next : null);
+      setAnchor(active);
+      setActive(active);
+      return;
+    }
+    setPicked(null);
+    if (!extend || !anchor || localSelected) setAnchor(id);
+    setActive(id);
+  };
   const detailId = useCommitSelection(localSelected ? null : range?.end ?? selected);
   const localChanges = useQuery({ queryKey: ["localChanges"], enabled: metadata.isSuccess && !metadata.data.bare,
     queryFn: ({ signal }) => api.localChanges.query(undefined, { signal }), refetchInterval: 2000, retry: false });
@@ -114,7 +126,7 @@ export function App() {
         referencesError={references.isError ? references.error : null} onReferencesRetry={() => void references.refetch()}
         historyPending={history.isPending} historySuccess={history.isSuccess} historyError={history.isError ? history.error : null}
         onHistoryRetry={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}
-        commits={commits} head={metadata.data?.head} selected={selected} rangeIds={range?.ids} onSelect={setSelected}
+        commits={commits} head={metadata.data?.head} selected={selected} rangeIds={picked ?? range?.ids} onSelect={setSelected}
         localChanges={hasLocalRow ? { count: localChanges.data?.files.length, selected: localSelected, pending: localChanges.isPending, error: localChanges.isError, onSelect: () => { setSelected(LOCAL_CHANGES_ID); if (localChanges.isError) void localChanges.refetch(); } } : undefined}
         canLoadMore={history.hasNextPage && !history.isFetching && !history.isError} onLoadMore={loadMoreHistory} fetchingNextPage={history.isFetchingNextPage} />
       <ResizeHandle className="primary-resizer" axis="vertical" viewer={viewerRef} value={sizes.primary} initial={defaultLayout().sizes[mode].primary} label="Resize commit log" onChange={value => resize("primary", value)} />
@@ -124,8 +136,9 @@ export function App() {
         diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} />
       : localSelected ? <><section className="files-panel" aria-label="Local changes">{localChanges.isError ? <Failure error={localChanges.error} retry={() => void localChanges.refetch()} /> : <p className="empty-hint" role="status">Loading local changes…</p>}</section><section className="diff-panel" aria-label="File diff" /></>
       : extending && !range ? <><section className="files-panel"><p className="empty-hint" role="status">Select commits on the same first-parent chain in the loaded history.</p></section><section className="diff-panel" aria-label="File diff" /></>
-      : detailId ? <CommitView key={range ? range.start + detailId : detailId} range={range} syntaxService={syntaxService} navigationRef={detailNavigationRef} id={detailId} diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} /> : <>
-        <section className="files-panel" aria-label="Commit details and changed files" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>Commit details</h2></div><p className="empty-hint">Select a commit to inspect its changed files. Shift-click another commit to see their combined diff.</p></>}</section>
+      : picks && picks.length !== picked?.size ? <><section className="files-panel"><p role="status">Some selected commits are outside the loaded history.</p></section><section className="diff-panel" aria-label="File diff" /></>
+      : detailId ? <CommitView picks={picks} key={picks ? "picks:" + picks.join(":") : range ? range.start + detailId : detailId} range={range} syntaxService={syntaxService} navigationRef={detailNavigationRef} id={detailId} diffMode={diffMode} onDiffModeChange={setDiffMode} filesMode={filesMode} onFilesModeChange={setFilesMode} wrap={wrap} onWrapChange={setWrap} focusedPane={focusedPane} onPaneFocus={setFocusedPane} /> : <>
+        <section className="files-panel" aria-label="Commit details and changed files" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>Commit details</h2></div><p className="empty-hint">Select a commit to inspect its changed files. Shift-click for a range or Ctrl/Cmd-click to toggle individual commits.</p></>}</section>
         <section className="diff-panel" aria-label="File diff" aria-busy={selected !== null}>{!selected && <><div className="panel-heading"><h2>File diff</h2></div><div className="empty-state"><span className="brand-mark empty-icon" aria-hidden="true">G</span><h3>Explore your repository</h3><p>Select a commit from the log to inspect its<br />changed files and diffs.</p></div></>}</section>
       </>}
     </div>

@@ -1,3 +1,4 @@
+import { combinedCommits } from "./combinedCommits";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
@@ -21,7 +22,8 @@ import type { LocalChanges, LocalScope } from "../repository/types";
 import { localFiles, localScopes } from "./localChanges";
 import { LocalChangesTabs } from "./LocalChangesTabs";
 
-export function CommitView({ id, range, local, diffMode, onDiffModeChange, filesMode, onFilesModeChange, wrap, onWrapChange, focusedPane, onPaneFocus, navigationRef, syntaxService }: {
+export function CommitView({ id, picks, range, local, diffMode, onDiffModeChange, filesMode, onFilesModeChange, wrap, onWrapChange, focusedPane, onPaneFocus, navigationRef, syntaxService }: {
+  picks?: string[] | null;
   range?: { start: string; ids: Set<string> } | null;
   local?: { changes: LocalChanges; scope: LocalScope; onScopeChange: (scope: LocalScope) => void; refreshing: boolean; onRefresh: () => void };
   syntaxService: SyntaxService;
@@ -35,18 +37,21 @@ export function CommitView({ id, range, local, diffMode, onDiffModeChange, files
   const [whitespace, setWhitespace] = usePreference(viewerPreferences.whitespace);
   const filtered = whitespace !== "none";
   const rangeStart = range?.start;
-  const revisionKey = rangeStart ? rangeStart + ":" + id : id;
-  const commit = useQuery({ queryKey: ["commit", revisionKey], enabled: !local, staleTime: Infinity, queryFn: ({ signal }) => api.commit.query({ revision: id, rangeStart }, { signal }), retry: false });
+  const revisionKey = picks ? "picks:" + picks.join(":") : rangeStart ? rangeStart + ":" + id : id;
+  const commit = useQuery({ queryKey: ["commit", revisionKey], enabled: !local, staleTime: Infinity, queryFn: async ({ signal }) => picks
+    ? combinedCommits(picks, input => api.commit.query(input, { signal }))
+    : { ...await api.commit.query({ revision: id, rangeStart }, { signal }), comparisons: undefined }, retry: false });
   const files = local ? localFiles(local.changes, local.scope) : commit.data?.files ?? [];
   const paths = filePaths(files, filesMode);
   const retainedPath = local && selectedPath !== null && !local.changes.files.some(file => file.path === selectedPath) ? null : selectedPath;
   const path = retainedPath ?? paths[0] ?? null;
   const selectedFile = files.find(file => file.path === path);
+  const comparison = commit.data?.comparisons?.get(path ?? "") ?? { revision: id, rangeStart };
   const comparisonId = local ? `${id}:${local.scope}:${local.changes.version}` : revisionKey;
   const diff = useQuery<Awaited<ReturnType<typeof api.diff.query>> & { whitespace: WhitespaceMode }>({
     queryKey: [local ? "localDiff" : "diff", comparisonId, path, whitespace], enabled: path !== null && selectedFile !== undefined, staleTime: Infinity, gcTime: local ? 0 : undefined,
     placeholderData: (previousData, previousQuery) => sameFileDiffPlaceholder(previousData, previousQuery, comparisonId, path),
-    queryFn: async ({ signal }) => ({ ...await (local ? api.localDiff.query({ scope: local.scope, path: path!, whitespace }, { signal }) : api.diff.query({ revision: id, rangeStart, path: path!, whitespace }, { signal })), whitespace }), retry: false,
+    queryFn: async ({ signal }) => ({ ...await (local ? api.localDiff.query({ scope: local.scope, path: path!, whitespace }, { signal }) : api.diff.query({ ...comparison, path: path!, whitespace }, { signal })), whitespace }), retry: false,
   });
   const displayedFiltered = diff.data ? diff.data.whitespace !== "none" : filtered;
   const [stableSourceKey, setStableSourceKey] = useState<string | null>(null);
@@ -58,7 +63,7 @@ export function CommitView({ id, range, local, diffMode, onDiffModeChange, files
   const sources = useQuery({
     queryKey: [local ? "localSources" : "sources", comparisonId, path], staleTime: Infinity, gcTime: 0,
     enabled: path !== null && selectedFile !== undefined && stableSourceKey === sourceKey && diff.data?.state === "text",
-    queryFn: ({ signal }) => local ? api.localSources.query({ scope: local.scope, path: path! }, { signal }) : api.sources.query({ revision: id, rangeStart, path: path! }, { signal }), retry: false,
+    queryFn: ({ signal }) => local ? api.localSources.query({ scope: local.scope, path: path! }, { signal }) : api.sources.query({ ...comparison, path: path! }, { signal }), retry: false,
   });
   const [contextView, setContextView] = useState<{ key: string; expansion: ContextExpansion; full: boolean }>({ key: "", expansion: {}, full: false });
   const context = contextView.key === sourceKey ? contextView : { key: sourceKey, expansion: {}, full: false };
@@ -118,6 +123,9 @@ export function CommitView({ id, range, local, diffMode, onDiffModeChange, files
       <div className="panel-heading"><h2>Local changes</h2><button type="button" className="local-refresh" aria-label="Refresh local changes" disabled={local.refreshing} onClick={local.onRefresh}>↻ Refresh</button></div>
       <div className="local-summary"><p>{local.scope === "all" ? local.changes.head ? "HEAD → Working tree · Staged and unstaged changes together, plus untracked files." : "No commits yet · Showing changes against an empty tree." : localScopes.find(option => option.value === local.scope)!.description}</p><span className="muted">Read-only · Updates automatically</span></div>
       <LocalChangesTabs changes={local.changes} scope={local.scope} onChange={local.onScopeChange} />
+    </> : picks ? <>
+      <div className="panel-heading"><h2>Combined diff · {picks.length} commits</h2></div>
+      <div className="commit-summary"><p>Each file spans its first to last selected change, including intervening edits.</p></div>
     </> : range ? <>
       <div className="panel-heading"><h2>Combined diff · {range.ids.size} commits</h2></div>
       <div className="commit-summary"><p>First-parent range · <code>{range.start.slice(0, 8)} → {details.shortId}</code> (inclusive)</p></div>

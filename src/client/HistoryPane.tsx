@@ -31,7 +31,7 @@ interface HistoryPaneProps {
   head: string | null | undefined;
   selected: string | null;
   rangeIds?: Set<string>;
-  onSelect: (id: string, extend?: boolean) => void;
+  onSelect: (id: string, extend?: boolean, toggle?: boolean) => void;
   canLoadMore: boolean;
   onLoadMore: () => void;
   fetchingNextPage: boolean;

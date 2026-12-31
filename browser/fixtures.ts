@@ -23,6 +23,7 @@ export class RepositoryFixture {
   head: string | null | undefined;
   localText = "working fixture";
   textSources = false;
+  filesByRevision = new Map<string, CommitDetails["files"]>();
   files: CommitDetails["files"] | null = null;
   failPagination = false;
   paginationAttempts = 0;
@@ -115,7 +116,7 @@ export class RepositoryFixture {
       }
       case "commit": {
         const commit = details(input!.revision as string);
-        return { ...commit, files: this.files ?? commit.files };
+        return { ...commit, files: this.filesByRevision.get(input!.rangeStart ? input!.rangeStart + ":" + commit.id : commit.id) ?? this.files ?? commit.files };
       }
       case "diff": return { state: "text", patch: `diff --git a/${input!.path} b/${input!.path}\n--- a/${input!.path}\n+++ b/${input!.path}\n@@ -1,1 +1,81 @@\n context\n${Array.from({ length: 80 }, (_, i) => `+${input!.path} fixture line ${i}`).join("\n")}\n` };
       case "sources": return this.textSources ? { state: "text", before: null, after: {

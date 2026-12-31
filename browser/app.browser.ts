@@ -208,3 +208,47 @@ test("Shift-click selects an inclusive range in either direction", async ({ page
   await row(1).click({ modifiers: ["Shift"] });
   await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
 });
+
+test("Ctrl and Cmd toggle commits and compare each file over its own selected span", async ({ page, repository }) => {
+  const row = (index: number) => page.locator(`[data-commit-index="${index}"]`);
+  const files = (...paths: string[]) => paths.map(path => ({ path, previousPath: null, status: "modified" as const }));
+  repository.filesByRevision.set(id(3), files("early", "shared"));
+  repository.filesByRevision.set(id(2), files("skipped"));
+  repository.filesByRevision.set(id(1), files("shared"));
+  repository.filesByRevision.set(id(0), files("late"));
+  repository.filesByRevision.set(id(3) + ":" + id(1), files("shared", "skipped"));
+  await row(0).click();
+  await row(3).click({ modifiers: ["Control"] });
+  await row(1).click({ modifiers: ["Meta"] });
+  await expect(page.getByText("Combined diff · 3 commits")).toBeVisible();
+  await expect(page.locator('.commits [aria-pressed="true"]')).toHaveCount(3);
+  await expect(page.locator(".files button")).toHaveCount(3);
+  for (const [path, revision, rangeStart] of [["early", id(3)], ["shared", id(1), id(3)], ["late", id(0)]]) {
+    await page.locator(`.files button[title="${path}"]`).click();
+    for (const method of ["diff", "sources"]) {
+      await expect.poll(() => {
+        const input = repository.requests.filter(request => request.method === method).at(-1)?.input;
+        return [input?.path, input?.revision, input?.rangeStart];
+      }).toEqual([path, revision, rangeStart]);
+    }
+  }
+  await row(1).click({ modifiers: ["Control"] });
+  await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
+  await row(3).click({ modifiers: ["Control"] });
+  await expect(page.locator(".commit-summary h3")).toHaveText("Fixture commit 0");
+});
+
+test("selected renames follow the original path and cancelled additions disappear", async ({ page, repository }) => {
+  const added = { path: "temporary", previousPath: null, status: "added" as const };
+  const renamed = { path: "new", previousPath: "old", status: "renamed" as const };
+  repository.filesByRevision.set(id(2), [added, renamed]);
+  repository.filesByRevision.set(id(0), [
+    { ...added, status: "deleted" },
+    { path: "new", previousPath: null, status: "modified" },
+  ]);
+  repository.filesByRevision.set(id(2) + ":" + id(0), [renamed]);
+  await page.locator('[data-commit-index="2"]').click();
+  await page.locator('[data-commit-index="0"]').click({ modifiers: ["Control"] });
+  await expect(page.getByText("Combined diff · 2 commits")).toBeVisible();
+  await expect(page.locator(".files button")).toHaveAttribute("title", "old → new");
+});
