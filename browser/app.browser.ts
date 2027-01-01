@@ -303,3 +303,28 @@ test("keyboard range, independent focus, toggling and Escape work together", asy
   await page.keyboard.press("ArrowDown");
   await expect(row(3)).toHaveAttribute("aria-pressed", "true");
 });
+
+for (const mode of ["range", "individual"]) {
+  test(`returning from files preserves the ${mode} selection until plain arrow navigation`, async ({ page, repository }) => {
+    const row = (index: number) => page.locator(`[data-commit-index="${index}"]`);
+    const selected = page.locator('.commits [aria-pressed="true"]');
+    await row(0).click();
+    const move = mode === "range" ? "Shift+ArrowDown" : "Control+ArrowDown";
+    await page.keyboard.press(move);
+    await page.keyboard.press(move);
+    if (mode === "individual") await page.keyboard.press("Control+Space");
+    const count = mode === "range" ? 3 : 2;
+    await expect(page.getByText(`Combined diff · ${count} commits`)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    const file = page.locator('.files button[title="b.txt"]');
+    await expect(file).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(row(2)).toBeFocused();
+    await expect(selected).toHaveCount(count);
+    await expect(file).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press(mode === "range" ? "ArrowUp" : "ArrowDown");
+    await expect(selected).toHaveCount(1);
+    await expect(row(mode === "range" ? 1 : 3)).toHaveAttribute("aria-pressed", "true");
+  });
+}

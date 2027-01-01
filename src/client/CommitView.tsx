@@ -101,6 +101,8 @@ export function CommitView({ id, picks, range, local, diffMode, onDiffModeChange
           if (action.edge !== undefined) diffContent.scrollTo({ top: action.edge === "start" ? 0 : diffContent.scrollHeight });
         }
         onPaneFocus(action.pane);
+        // App restores the active commit, which may differ from the first selected row.
+        if (action.pane === "commits") return;
         focusNavigationTarget(filesRef.current?.parentElement ?? null, action.pane, action.index, true, action.edge);
       },
     };
