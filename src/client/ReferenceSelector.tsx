@@ -38,7 +38,9 @@ export function ReferenceSelector({ value, references, onChange, onCommitFocus }
     setActive(-1);
   };
   const apply = (text = draft) => {
-    applied.current = normalizeSelection(text);
+    const next = normalizeSelection(text);
+    if (next === applied.current) return;
+    applied.current = next;
     onChange(applied.current);
   };
   const choose = (option: ReferenceOption) => {
@@ -65,6 +67,11 @@ export function ReferenceSelector({ value, references, onChange, onCommitFocus }
         onChange={event => { setDraft(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); setActive(-1); setOpen(true); }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
+          if (event.key === "ArrowRight" && draft === "") {
+            event.preventDefault();
+            onCommitFocus();
+            return;
+          }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault(); setOpen(true);
             setActive(ordered.length ? (selectedIndex < 0

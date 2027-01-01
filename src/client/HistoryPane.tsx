@@ -56,9 +56,9 @@ export function HistoryPane({ historyRef, commitListRef, focusedPane, onPaneFocu
       if (historyRef && typeof historyRef !== "function") historyRef.current?.querySelector<HTMLButtonElement>(".local-changes-row")?.focus();
       return;
     }
-    const index = Math.max(0, commits.findIndex(commit => commit.id === selected));
-    if (commits[index]) onSelect(commits[index].id);
-    listRef.current?.reveal(index, true);
+    const index = commits.findIndex(commit => commit.id === (cursor ?? selected));
+    if (index < 0 && commits[0]) onSelect(commits[0].id);
+    listRef.current?.reveal(Math.max(0, index), true);
   };
   return (
       <section ref={historyRef} className={`history-panel${focusedPane === "commits" ? " pane-focused" : ""}`} aria-labelledby="history-title" onPointerDown={() => onPaneFocus("commits")} onFocusCapture={() => onPaneFocus("commits")}>

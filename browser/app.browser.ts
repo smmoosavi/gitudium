@@ -96,6 +96,26 @@ test("pagination failure keeps loaded rows and retry appends the next snapshot p
   await expect(page.locator(".commit-summary h3")).toHaveText("Fixture commit 139");
 });
 
+test("Right returns from empty references and moves the caret when typing", async ({ page, repository }) => {
+  const commit = page.locator('[data-commit-index="2"]');
+  const references = page.getByRole("combobox", { name: "References" });
+  await page.locator('[data-commit-index="0"]').click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Control+ArrowDown");
+  await expect(commit).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(references).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('.commits [aria-pressed="true"]')).toHaveCount(2);
+  await expect(commit).toBeFocused();
+  await expect(references).toHaveAttribute("aria-expanded", "false");
+  await references.fill("feature");
+  await references.press("Home");
+  await references.press("ArrowRight");
+  await expect(references).toBeFocused();
+  await expect(references).toHaveJSProperty("selectionStart", 1);
+});
+
 test("reference changes reset selection and history, then clearing restores all references", async ({ page, repository }) => {
   await page.locator('[data-commit-index="0"]').click();
   await expect(page.locator(".commit-summary h3")).toHaveText("Fixture commit 0");
