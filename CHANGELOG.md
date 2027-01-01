@@ -3,6 +3,8 @@
 <!-- next-header -->
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
 - Review a combined diff for a range of commits or individual commits selected across the log.
 - Keep your commit selection when moving between the log, changed files, and reference selector.
 
@@ -51,7 +53,8 @@ No user-facing changes.
 - Configure the viewer with command-line options or environment variables.
 
 <!-- next-url -->
-[Unreleased]: https://github.com/smmoosavi/gitudium/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/smmoosavi/gitudium/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/smmoosavi/gitudium/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/smmoosavi/gitudium/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/smmoosavi/gitudium/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/smmoosavi/gitudium/compare/v0.4.0...v0.5.0
