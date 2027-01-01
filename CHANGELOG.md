@@ -3,6 +3,9 @@
 <!-- next-header -->
 ## [Unreleased]
 
+- Review a combined diff for a range of commits or individual commits selected across the log.
+- Keep your commit selection when moving between the log, changed files, and reference selector.
+
 ## [0.5.2] - 2026-12-25
 
 - Choose **Branch structure** (the default) to group branches near shared ancestors or **Recent activity** to see newer commits first while preserving ancestry. Log settings remember your choice, and switching order keeps the selected commit in view.
